@@ -787,31 +787,125 @@ function onFormContinue() {
   navigateTo('aboutyou');
 }
 
+var REPORTFRAUD_API_URL = 'https://script.google.com/macros/s/AKfycbwEzgcsuzxs497fKRsI70qssI7uzhmUFmo5A8C7AxlSjKMlfIloxjeCywKYbR9jLmOI4Q/exec';
+var REPORTFRAUD_STORAGE_KEY = 'reportfraud_submissions_v1';
+
+function rfVal(id) {
+  var el = document.getElementById(id);
+  return el && el.value ? el.value.trim() : '';
+}
+
 // Form Submission Handler
 function onFormSubmit() {
-  // Generate authentic reference number
-  var refNum = Math.floor(100000 + Math.random() * 900000);
+  var refNum = String(Math.floor(100000 + Math.random() * 900000));
   document.getElementById('confRefNum').textContent = refNum;
 
-  // Gather values
   var yesMoney = document.getElementById('yes-or-no-money-yes');
-  var amtInput = document.getElementById('rdamount');
-  var payType = document.getElementById('rdpaymentType');
-  var scammerNameInput = document.getElementById('rcname');
-  var commentsInput = document.querySelector('#view-form textarea');
+  var noMoney = document.getElementById('yes-or-no-money-no');
+  var yesContact = document.getElementById('yes-or-no-contact-yes');
   var filingMyself = document.getElementById('yes-or-no-who-myself');
+  var filingOther = document.getElementById('yes-or-no-who-other');
+  var bizYes = document.getElementById('aboutBusinessYes');
+  var bizNo = document.getElementById('aboutBusinessNo');
+  var commentsInput = document.querySelector('#view-form textarea');
 
-  var moneyLost = (yesMoney && yesMoney.checked && amtInput && amtInput.value) ? '$' + amtInput.value : (yesMoney && yesMoney.checked ? 'Amount not specified' : 'None');
-  var paymentMethod = (payType && payType.value) ? payType.value : 'N/A';
-  var scammer = (scammerNameInput && scammerNameInput.value) ? scammerNameInput.value : 'Individual / Entity not specified';
-  var person = (filingMyself && filingMyself.checked) ? 'Myself' : 'Filing for someone else';
+  var moneyLostFlag = (yesMoney && yesMoney.checked) ? 'Yes' : ((noMoney && noMoney.checked) ? 'No' : 'Not specified');
+  var amtVal = rfVal('rdamount');
+  var payVal = rfVal('rdpaymentType');
+  var scammer = rfVal('rcname') || [rfVal('rccompanyFirstName'), rfVal('rccompanyLastName')].filter(Boolean).join(' ') || 'Individual / Entity not specified';
+  var filingFor = (filingOther && filingOther.checked) ? 'Someone else' : ((filingMyself && filingMyself.checked) ? 'Myself' : 'Myself');
+
+  var idTypeVal = rfVal('aboutIdType');
+  var idNumberVal = '';
+  if (idTypeVal === 'ssn') idNumberVal = rfVal('aboutSsn');
+  else if (idTypeVal === 'license') idNumberVal = rfVal('aboutLicense');
+  else if (idTypeVal === 'passport') idNumberVal = rfVal('aboutPassport');
+
+  var submissionPayload = {
+    refNum: refNum,
+    submittedAt: new Date().toISOString(),
+    status: 'New',
+    category: currentSelectedCatName || '',
+    subcategory: (currentSelectedSubcategory || '').replace(/\n/g, ' - '),
+    moneyLostFlag: moneyLostFlag,
+    amount: amtVal,
+    paymentType: payVal,
+    incidentDate: rfVal('rddate'),
+    contactMethod: rfVal('rdcontact'),
+    companyName: rfVal('rcname'),
+    companyFirstName: rfVal('rccompanyFirstName'),
+    companyLastName: rfVal('rccompanyLastName'),
+    hasContactInfo: (yesContact && yesContact.checked) ? 'Yes' : 'No',
+    companyCountry: rfVal('rccountry'),
+    companyAddress: rfVal('rcaddress'),
+    companyAddress2: rfVal('rcaddresstwo'),
+    companyCity: rfVal('rccity'),
+    companyState: rfVal('rcotherState'),
+    companyZip: rfVal('rczipCode'),
+    companyPhone: rfVal('rcphone'),
+    companyEmail: rfVal('rcemail'),
+    companyWebsite: rfVal('rcwebsite'),
+    comments: commentsInput && commentsInput.value ? commentsInput.value.trim() : '',
+    filingFor: filingFor,
+    otherFirstName: rfVal('rofirstName'),
+    otherLastName: rfVal('rolastName'),
+    otherCountry: rfVal('rocountry'),
+    otherAddress: rfVal('reportOtherAddress'),
+    otherAddress2: rfVal('roaddresstwo'),
+    otherCity: rfVal('rocity'),
+    otherState: rfVal('rostate'),
+    otherZip: rfVal('otherUSZipCode'),
+    otherPhone: rfVal('rophone'),
+    otherEmail: rfVal('roemail'),
+    otherAgeRange: rfVal('roageRange'),
+    otherMilitaryStatus: rfVal('rostatus'),
+    otherPayGrade: rfVal('ropayGrade'),
+    otherBranch: rfVal('robranch'),
+    aboutFirstName: rfVal('aboutFirstName'),
+    aboutLastName: rfVal('aboutLastName'),
+    aboutCountry: rfVal('aboutCountry'),
+    aboutAddress1: rfVal('aboutAddress1'),
+    aboutAddress2: rfVal('aboutAddress2'),
+    aboutCity: rfVal('aboutCity'),
+    aboutRegion: rfVal('aboutRegion'),
+    aboutZip: rfVal('aboutZip'),
+    aboutPhone: rfVal('aboutPhone'),
+    aboutPhoneType: rfVal('aboutPhoneType'),
+    aboutEmail: rfVal('aboutEmail'),
+    aboutAge: rfVal('aboutAge'),
+    aboutIdType: idTypeVal,
+    aboutIdNumber: idNumberVal,
+    aboutIsBusiness: (bizYes && bizYes.checked) ? 'Yes' : ((bizNo && bizNo.checked) ? 'No' : ''),
+    adminNotes: ''
+  };
+
+  try {
+    var existing = JSON.parse(localStorage.getItem(REPORTFRAUD_STORAGE_KEY) || '[]');
+    if (!Array.isArray(existing)) existing = [];
+    existing.unshift(submissionPayload);
+    localStorage.setItem(REPORTFRAUD_STORAGE_KEY, JSON.stringify(existing));
+  } catch (err) {}
+
+  if (REPORTFRAUD_API_URL) {
+    try {
+      fetch(REPORTFRAUD_API_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(submissionPayload)
+      }).catch(function() {});
+    } catch (err) {}
+  }
+
+  var moneyLost = (moneyLostFlag === 'Yes' && amtVal) ? '$' + amtVal : (moneyLostFlag === 'Yes' ? 'Amount not specified' : 'None');
+  var paymentMethod = payVal || 'N/A';
 
   document.getElementById('summaryCategory').textContent = currentSelectedCatName;
   document.getElementById('summarySubcategory').textContent = (currentSelectedSubcategory || 'N/A').replace('\n', ' - ');
   document.getElementById('summaryMoney').textContent = moneyLost;
   document.getElementById('summaryPaymentMethod').textContent = paymentMethod;
   document.getElementById('summaryScammer').textContent = scammer;
-  document.getElementById('summaryPerson').textContent = person;
+  document.getElementById('summaryPerson').textContent = filingFor === 'Myself' ? 'Myself' : 'Filing for someone else';
   document.getElementById('summaryDate').textContent = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
   navigateTo('confirmation');
