@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ReportFraud — Admin Panel</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f4f6f9;
+      color: #1e293b;
+    }
+    .rf-navy { background-color: #1b365d; }
+    .rf-navy-dark { background-color: #112540; }
+    .rf-blue { color: #244873; }
+    .badge-new { background: #dbeafe; color: #1d4ed8; }
+    .badge-review { background: #fef3c7; color: #b45309; }
+    .badge-resolved { background: #dcfce7; color: #15803d; }
+    .badge-flagged { background: #fee2e2; color: #b91c1c; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Lock Screen -->
+  <div id="lockScreen" class="fixed inset-0 z-40 bg-slate-900/95 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 sm:p-8 border border-slate-200">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-11 h-11 rounded-xl rf-navy text-white flex items-center justify-center shrink-0">
+          <i data-lucide="shield-check" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-slate-900">ReportFraud Admin</h1>
+          <p class="text-xs text-slate-500">Submissions &amp; Case Management</p>
+        </div>
+      </div>
+      <p class="text-sm text-slate-600 mb-4">Enter your admin PIN to view submitted fraud reports and case details.</p>
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label for="pinInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Admin PIN</label>
+          <input id="pinInput" type="password" autocomplete="current-password" placeholder="Default PIN: admin123"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600" />
+          <p id="loginError" class="text-xs text-red-600 mt-1.5 hidden">Incorrect PIN. Try again (default: <code class="bg-slate-100 px-1 rounded">admin123</code>).</p>
+        </div>
+        <button type="submit"
+          class="w-full py-2.5 px-4 rounded-lg rf-navy hover:opacity-95 text-white font-semibold text-sm transition flex items-center justify-center gap-2">
+          <i data-lucide="lock-open" class="w-4 h-4"></i>
+          Unlock Admin Panel
+        </button>
+      </form>
+      <div class="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+        <span>Default PIN: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700 font-medium">admin123</code></span>
+        <span>Changeable in Settings</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="rf-navy text-white shadow-md no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
+          <i data-lucide="shield-alert" class="w-5 h-5 text-sky-300"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-base sm:text-lg tracking-tight truncate">ReportFraud Admin</span>
+            <span id="syncBadge" class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white/15 text-sky-100">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              Local Storage
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="refreshBtn" type="button" title="Sync / Refresh"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-medium transition">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Sync</span>
+        </button>
+        <button id="setupBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-medium transition">
+          <i data-lucide="database" class="w-4 h-4"></i>
+          <span class="hidden md:inline">Google Sheet Setup</span>
+        </button>
+        <button id="settingsBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-medium transition">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Settings</span>
+        </button>
+        <button id="lockBtn" type="button" title="Lock Panel"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-100 text-xs sm:text-sm font-medium transition">
+          <i data-lucide="lock" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
+          <span>Total Reports</span>
+          <i data-lucide="file-text" class="w-4 h-4 text-blue-600"></i>
+        </div>
+        <div id="kpiTotal" class="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900">0</div>
+        <p id="kpiTotalSub" class="text-xs text-slate-500 mt-1">All captured submissions</p>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
+          <span>Total Money Lost</span>
+          <i data-lucide="dollar-sign" class="w-4 h-4 text-emerald-600"></i>
+        </div>
+        <div id="kpiMoney" class="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900">$0</div>
+        <p id="kpiMoneySub" class="text-xs text-slate-500 mt-1">Across paid reports</p>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
+          <span>New / Pending</span>
+          <i data-lucide="clock" class="w-4 h-4 text-amber-600"></i>
+        </div>
+        <div id="kpiPending" class="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900">0</div>
+        <p class="text-xs text-slate-500 mt-1">Awaiting review</p>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
+          <span>Top Category</span>
+          <i data-lucide="tag" class="w-4 h-4 text-indigo-600"></i>
+        </div>
+        <div id="kpiTopCat" class="mt-2 text-base sm:text-lg font-bold text-slate-900 truncate">—</div>
+        <p id="kpiTopCatSub" class="text-xs text-slate-500 mt-1">Most reported type</p>
+      </div>
+    </section>
+
+    <!-- Toolbar: Search, Filters, Actions -->
+    <section class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm space-y-3 no-print">
+      <div class="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input id="searchInput" type="text" placeholder="Search by Ref #, name, company, email, phone, or description..."
+            class="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="categoryFilter" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            <option value="all">All Categories</option>
+          </select>
+
+          <select id="statusFilter" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            <option value="all">All Statuses</option>
+            <option value="New">New</option>
+            <option value="Under Review">Under Review</option>
+            <option value="Resolved">Resolved</option>
+            <option value="Flagged">Flagged</option>
+          </select>
+
+          <select id="moneyFilter" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            <option value="all">Money Lost: Any</option>
+            <option value="yes">Money Lost Only</option>
+            <option value="no">No Money Lost</option>
+          </select>
+
+          <select id="sourceFilter" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            <option value="all">All Sources</option>
+            <option value="Index 1">Index 1</option>
+            <option value="Index 2">Index 2</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+          <span id="resultCount">Showing 0 reports</span>
+          <span id="demoNotice" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-medium">
+            Includes sample demo data
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer transition">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+            Import JSON
+            <input id="importJsonInput" type="file" accept=".json" class="hidden" />
+          </label>
+          <button id="exportCsvBtn" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            Export CSV
+          </button>
+          <button id="exportJsonBtn" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">
+            <i data-lucide="code" class="w-3.5 h-3.5"></i>
+            Export JSON
+          </button>
+          <button id="loadDemoBtn" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-blue-700 transition">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            Load Sample
+          </button>
+          <button id="clearAllBtn" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 transition">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            Clear All
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Submissions Table -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <th class="py-3.5 px-4">Ref # / Date</th>
+              <th class="py-3.5 px-4">Category</th>
+              <th class="py-3.5 px-4">Reporter</th>
+              <th class="py-3.5 px-4">Company / Scammer</th>
+              <th class="py-3.5 px-4">Money Lost</th>
+              <th class="py-3.5 px-4">Status</th>
+              <th class="py-3.5 px-4 text-right no-print">Action</th>
+            </tr>
+          </thead>
+          <tbody id="submissionsTableBody" class="divide-y divide-slate-100 text-sm">
+          </tbody>
+        </table>
+      </div>
+
+      <div id="emptyState" class="hidden py-14 px-6 text-center">
+        <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+          <i data-lucide="inbox" class="w-6 h-6"></i>
+        </div>
+        <h3 class="text-base font-semibold text-slate-800">No submissions found</h3>
+        <p class="text-sm text-slate-500 mt-1 max-w-md mx-auto">
+          Submit a report on <code class="bg-slate-100 px-1.5 py-0.5 rounded">index.html</code>, connect your Google Apps Script URL in Settings, or click <strong>Load Sample</strong> to preview.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Detail Modal -->
+  <div id="detailModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+      <div class="rf-navy text-white px-5 py-4 flex items-center justify-between gap-4 shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h2 id="modalRefTitle" class="text-lg font-bold">Report #—</h2>
+            <span id="modalStatusBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold">New</span>
+          </div>
+          <p id="modalSubtitle" class="text-xs text-sky-200 mt-0.5 truncate">—</p>
+        </div>
+        <button id="closeDetailModalBtn" type="button" class="p-1.5 rounded-lg hover:bg-white/15 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="modalBody" class="p-5 sm:p-6 overflow-y-auto space-y-6 text-sm">
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0 no-print">
+        <div class="flex items-center gap-2">
+          <label for="modalStatusSelect" class="text-xs font-semibold text-slate-600">Status:</label>
+          <select id="modalStatusSelect" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium bg-white">
+            <option value="New">New</option>
+            <option value="Under Review">Under Review</option>
+            <option value="Resolved">Resolved</option>
+            <option value="Flagged">Flagged</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="modalPrintBtn" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+            Print Case
+          </button>
+          <button id="modalDeleteBtn" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            Delete
+          </button>
+          <button id="modalSaveBtn" type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg rf-navy hover:opacity-95 text-xs font-semibold text-white">
+            Save Changes
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Admin &amp; Backend Settings</h3>
+        <button id="closeSettingsBtn" type="button" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="settingsForm" class="p-5 space-y-4 text-sm">
+        <div>
+          <label for="apiUrlInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Google Apps Script Web App URL #1 (Index 1)</label>
+          <input id="apiUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+        <div>
+          <label for="apiUrl2Input" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Google Apps Script Web App URL #2 (Index 2)</label>
+          <input id="apiUrl2Input" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          <p class="text-xs text-slate-500 mt-1">Connects this admin panel to both Google Sheets across all devices.</p>
+        </div>
+        <div>
+          <label for="apiTokenInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Apps Script Admin Token (Optional)</label>
+          <input id="apiTokenInput" type="text" placeholder="Matches ADMIN_TOKEN in Code.gs"
+            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+        <div>
+          <label for="newPinInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Change Admin PIN</label>
+          <input id="newPinInput" type="password" placeholder="Leave blank to keep current PIN"
+            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button id="cancelSettingsBtn" type="button" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-lg rf-navy text-xs font-semibold text-white hover:opacity-95">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Google Sheet Setup Modal -->
+  <div id="setupModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Google Sheets + Apps Script Setup</h3>
+          <p class="text-xs text-slate-500">Sync submissions across devices on GitHub Pages</p>
+        </div>
+        <button id="closeSetupBtn" type="button" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-sm text-slate-700">
+        <ol class="list-decimal pl-5 space-y-1.5 text-xs sm:text-sm">
+          <li>Open your <strong>ReportFraud Submissions</strong> Google Sheet and go to <strong>Extensions → Apps Script</strong>.</li>
+          <li>Paste the <code class="bg-slate-100 px-1 rounded">Code.gs</code> script below and click <strong>Deploy → New deployment → Web app</strong>.</li>
+          <li>Set <strong>Execute as: Me</strong> and <strong>Who has access: Anyone</strong>, then copy the Web App URL.</li>
+          <li>Paste that URL into <code class="bg-slate-100 px-1 rounded">index.html</code> (<code class="bg-slate-100 px-1 rounded">REPORTFRAUD_API_URL</code>) and into <strong>Settings</strong> here.</li>
+        </ol>
+        <div class="relative">
+          <button id="copyCodeBtn" type="button"
+            class="absolute right-2.5 top-2.5 px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white text-xs font-medium flex items-center gap-1">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            Copy Code.gs
+          </button>
+          <pre id="appsScriptSnippet" class="bg-slate-900 text-slate-100 p-4 rounded-xl text-xs overflow-x-auto leading-relaxed"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal (Replaces window.confirm) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 border border-slate-200 space-y-4">
+      <h3 id="confirmTitle" class="text-base font-bold text-slate-900">Confirm Action</h3>
+      <p id="confirmMessage" class="text-sm text-slate-600">Are you sure?</p>
+      <div class="flex justify-end gap-2">
+        <button id="confirmCancelBtn" type="button" class="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+        <button id="confirmOkBtn" type="button" class="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-semibold text-white">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'reportfraud_submissions_v1';
+    const SETTINGS_KEY = 'reportfraud_admin_settings_v1';
+    const SESSION_KEY = 'reportfraud_admin_unlocked_v1';
+
+    const APPS_SCRIPT_CODE = `// ReportFraud Google Apps Script Backend (Code.gs)
+const SHEET_NAME = 'Sheet1';
+const ADMIN_TOKEN = 'change-me-token'; // Optional: match in Admin Settings
+
+function doPost(e) {
+  try {
+    const data = JSON.parse(e.postData.contents || '{}');
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow([
+        'refNum', 'submittedAt', 'status', 'category', 'subcategory',
+        'moneyLostFlag', 'amount', 'paymentType', 'incidentDate', 'contactMethod',
+        'companyName', 'companyFirstName', 'companyLastName', 'hasContactInfo',
+        'companyCountry', 'companyAddress', 'companyAddress2', 'companyCity',
+        'companyState', 'companyZip', 'companyPhone', 'companyEmail', 'companyWebsite',
+        'comments', 'filingFor', 'otherFirstName', 'otherLastName', 'otherCountry',
+        'otherAddress', 'otherAddress2', 'otherCity', 'otherState', 'otherZip',
+        'otherPhone', 'otherEmail', 'otherAgeRange', 'otherMilitaryStatus',
+        'otherPayGrade', 'otherBranch', 'aboutFirstName', 'aboutLastName',
+        'aboutCountry', 'aboutAddress1', 'aboutAddress2', 'aboutCity', 'aboutRegion',
+        'aboutZip', 'aboutPhone', 'aboutPhoneType', 'aboutEmail', 'aboutAge',
+        'aboutIdType', 'aboutIdNumber', 'aboutIsBusiness', 'adminNotes'
+      ]);
+    }
+
+    sheet.appendRow([
+      data.refNum || '', data.submittedAt || new Date().toISOString(), data.status || 'New',
+      data.category || '', data.subcategory || '', data.moneyLostFlag || '',
+      data.amount || '', data.paymentType || '', data.incidentDate || '', data.contactMethod || '',
+      data.companyName || '', data.companyFirstName || '', data.companyLastName || '', data.hasContactInfo || '',
+      data.companyCountry || '', data.companyAddress || '', data.companyAddress2 || '', data.companyCity || '',
+      data.companyState || '', data.companyZip || '', data.companyPhone || '', data.companyEmail || '', data.companyWebsite || '',
+      data.comments || '', data.filingFor || '', data.otherFirstName || '', data.otherLastName || '', data.otherCountry || '',
+      data.otherAddress || '', data.otherAddress2 || '', data.otherCity || '', data.otherState || '', data.otherZip || '',
+      data.otherPhone || '', data.otherEmail || '', data.otherAgeRange || '', data.otherMilitaryStatus || '',
+      data.otherPayGrade || '', data.otherBranch || '', data.aboutFirstName || '', data.aboutLastName || '',
+      data.aboutCountry || '', data.aboutAddress1 || '', data.aboutAddress2 || '', data.aboutCity || '', data.aboutRegion || '',
+      data.aboutZip || '', data.aboutPhone || '', data.aboutPhoneType || '', data.aboutEmail || '', data.aboutAge || '',
+      data.aboutIdType || '', data.aboutIdNumber || '', data.aboutIsBusiness || '', data.adminNotes || ''
+    ]);
+
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, refNum: data.refNum }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: err.message }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doGet(e) {
+  const token = (e && e.parameter && e.parameter.token) ? e.parameter.token : '';
+  if (ADMIN_TOKEN && ADMIN_TOKEN !== 'change-me-token' && token !== ADMIN_TOKEN) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Unauthorized' }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+  const values = sheet.getDataRange().getValues();
+  if (values.length < 2) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, submissions: [] }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  const headers = values[0];
+  const rows = values.slice(1).map(function(row) {
+    const obj = {};
+    headers.forEach(function(h, idx) { obj[h] = row[idx]; });
+    return obj;
+  }).reverse();
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, submissions: rows }))
+    .setMimeType(ContentService.MimeType.JSON);
+}`;
+
+    const SAMPLE_SUBMISSIONS = [
+      {
+        refNum: '849201',
+        submittedAt: '2026-12-15T14:32:00.000Z',
+        status: 'New',
+        category: 'An impersonator',
+        subcategory: 'Well-known or trusted business (ex. tech support, utility company, bank)',
+        moneyLostFlag: 'Yes',
+        amount: '1450.00',
+        paymentType: 'Wire Transfer',
+        incidentDate: '2026-12-14',
+        contactMethod: 'Phone',
+        companyName: 'Apex Security Support LLC',
+        companyFirstName: 'David',
+        companyLastName: 'Miller',
+        hasContactInfo: 'Yes',
+        companyCountry: 'United States',
+        companyAddress: '450 Lexington Ave',
+        companyAddress2: 'Suite 900',
+        companyCity: 'New York',
+        companyState: 'NY',
+        companyZip: '10017',
+        companyPhone: '(800) 555-0194',
+        companyEmail: 'support@apex-sec-demo.example',
+        companyWebsite: 'https://apex-sec-demo.example',
+        comments: 'Caller claimed my bank account was compromised and instructed me to wire $1,450 to a safe-harbor account.',
+        filingFor: 'Myself',
+        aboutFirstName: 'Sarah',
+        aboutLastName: 'Jenkins',
+        aboutCountry: 'United States',
+        aboutAddress1: '742 Peachtree St NE',
+        aboutCity: 'Atlanta',
+        aboutRegion: 'GA',
+        aboutZip: '30308',
+        aboutPhone: '(404) 555-0142',
+        aboutPhoneType: 'Mobile',
+        aboutEmail: 'sarah.jenkins@example.com',
+        aboutAge: '30-39',
+        aboutIdType: 'license',
+        aboutIdNumber: 'GA-DL-992841',
+        aboutIsBusiness: 'No',
+        adminNotes: '',
+        _isDemo: true
+      },
+      {
+        refNum: '731904',
+        submittedAt: '2026-12-14T19:10:00.000Z',
+        status: 'Under Review',
+        category: 'Online shopping',
+        subcategory: 'A problem with an online purchase or sale',
+        moneyLostFlag: 'Yes',
+        amount: '289.50',
+        paymentType: 'Credit Card',
+        incidentDate: '2026-12-10',
+        contactMethod: 'Website or App',
+        companyName: 'FlashDeals Outlet',
+        hasContactInfo: 'Yes',
+        companyCountry: 'United States',
+        companyCity: 'Austin',
+        companyState: 'TX',
+        companyEmail: 'orders@flashdeals-demo.example',
+        companyWebsite: 'https://flashdeals-demo.example',
+        comments: 'Ordered electronics 3 weeks ago. Tracking number is invalid and customer support stopped replying.',
+        filingFor: 'Myself',
+        aboutFirstName: 'Marcus',
+        aboutLastName: 'Reed',
+        aboutCountry: 'United States',
+        aboutAddress1: '1120 Congress Ave',
+        aboutCity: 'Austin',
+        aboutRegion: 'TX',
+        aboutZip: '78701',
+        aboutPhone: '(512) 555-0188',
+        aboutPhoneType: 'Mobile',
+        aboutEmail: 'm.reed@example.com',
+        aboutAge: '40-49',
+        aboutIsBusiness: 'No',
+        adminNotes: 'Requested chargeback confirmation.',
+        _isDemo: true
+      },
+      {
+        refNum: '615042',
+        submittedAt: '2026-12-12T09:45:00.000Z',
+        status: 'Resolved',
+        category: 'Job, investment, money-making opportunity, franchise',
+        subcategory: 'Job scam, job listing, or employment service',
+        moneyLostFlag: 'No',
+        amount: '',
+        paymentType: '',
+        incidentDate: '2026-12-11',
+        contactMethod: 'Email',
+        companyName: 'Global Remote Staffing',
+        companyFirstName: 'Elena',
+        companyLastName: 'Vance',
+        hasContactInfo: 'Yes',
+        companyEmail: 'hr@globalremote-demo.example',
+        comments: 'Sent fake check for home office equipment and asked me to send back excess funds via gift cards.',
+        filingFor: 'Someone else',
+        otherFirstName: 'Robert',
+        otherLastName: 'Chen',
+        otherCountry: 'United States',
+        otherCity: 'Seattle',
+        otherState: 'WA',
+        otherZip: '98101',
+        otherPhone: '(206) 555-0133',
+        otherAgeRange: '60-69',
+        aboutFirstName: 'Linda',
+        aboutLastName: 'Chen',
+        aboutCountry: 'United States',
+        aboutCity: 'Seattle',
+        aboutRegion: 'WA',
+        aboutPhone: '(206) 555-0199',
+        aboutEmail: 'linda.chen@example.com',
+        aboutIsBusiness: 'No',
+        adminNotes: 'Victim did not deposit check; advised bank.',
+        _isDemo: true
+      }
+    ];
+
+    let state = {
+      submissions: [],
+      settings: {
+        pin: 'admin123',
+        apiUrl: 'https://script.google.com/macros/s/AKfycbynxSr__hqBJ3steGG7VpaNdXfs2pDV612ECHhN5IKJGGcIKHzIW1v5Ek8VTjFE289NRg/exec',
+        apiUrl2: 'https://script.google.com/macros/s/AKfycbwEzgcsuzxs497fKRsI70qssI7uzhmUFmo5A8C7AxlSjKMlfIloxjeCywKYbR9jLmOI4Q/exec',
+        apiToken: ''
+      },
+      activeRef: null,
+      showSensitiveId: false,
+      confirmCallback: null
+    };
+
+    function safeStorageGet(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function safeStorageSet(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        info: 'bg-slate-800 text-white',
+        success: 'bg-emerald-700 text-white',
+        error: 'bg-red-700 text-white',
+        warning: 'bg-amber-600 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center justify-between gap-3 transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 250);
+      }, 3200);
+    }
+
+    function openConfirm(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      state.confirmCallback = onConfirm;
+      document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function closeConfirm() {
+      document.getElementById('confirmModal').classList.add('hidden');
+      state.confirmCallback = null;
+    }
+
+    function parseAmount(val) {
+      const num = parseFloat(String(val || '').replace(/[^0-9.-]/g, ''));
+      return isNaN(num) ? 0 : num;
+    }
+
+    function formatCurrency(val) {
+      const num = parseAmount(val);
+      return num > 0 ? '$' + num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '$0.00';
+    }
+
+    function formatDate(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) +
+        ' ' + d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function getStatusBadgeClass(status) {
+      switch (status) {
+        case 'Under Review': return 'badge-review';
+        case 'Resolved': return 'badge-resolved';
+        case 'Flagged': return 'badge-flagged';
+        default: return 'badge-new';
+      }
+    }
+
+    function loadInitialData() {
+      const defaultApiUrl2 = 'https://script.google.com/macros/s/AKfycbwEzgcsuzxs497fKRsI70qssI7uzhmUFmo5A8C7AxlSjKMlfIloxjeCywKYbR9jLmOI4Q/exec';
+      const savedSettings = safeStorageGet(SETTINGS_KEY, null);
+      if (savedSettings && typeof savedSettings === 'object') {
+        state.settings = Object.assign({}, state.settings, savedSettings);
+        if (savedSettings.apiUrl2 === undefined) {
+          state.settings.apiUrl2 = defaultApiUrl2;
+          safeStorageSet(SETTINGS_KEY, state.settings);
+        }
+      }
+
+      const hasAnyApi = Boolean(state.settings.apiUrl || state.settings.apiUrl2);
+      const savedSubs = safeStorageGet(STORAGE_KEY, null);
+      if (Array.isArray(savedSubs) && savedSubs.length > 0) {
+        state.submissions = savedSubs;
+      } else if (!hasAnyApi) {
+        state.submissions = SAMPLE_SUBMISSIONS.slice();
+        safeStorageSet(STORAGE_KEY, state.submissions);
+      } else {
+        state.submissions = [];
+      }
+
+      try {
+        if (sessionStorage.getItem(SESSION_KEY) === '1') {
+          document.getElementById('lockScreen').classList.add('hidden');
+        }
+      } catch (e) {}
+
+      document.getElementById('appsScriptSnippet').textContent = APPS_SCRIPT_CODE;
+      updateSyncBadge();
+      renderAll();
+      if (hasAnyApi) {
+        syncFromRemote();
+      }
+    }
+
+    function updateSyncBadge() {
+      const badge = document.getElementById('syncBadge');
+      const count = [state.settings.apiUrl, state.settings.apiUrl2].filter(Boolean).length;
+      if (count > 0) {
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> ${count} Google Sheet${count > 1 ? 's' : ''} Connected`;
+      } else {
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-sky-300"></span> Local Browser Storage';
+      }
+    }
+
+    async function fetchSheetSource(apiUrl, sourceLabel) {
+      const url = new URL(apiUrl);
+      if (state.settings.apiToken) {
+        url.searchParams.set('token', state.settings.apiToken);
+      }
+      const res = await fetch(url.toString(), { method: 'GET' });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || 'Failed to fetch');
+      return (Array.isArray(json.submissions) ? json.submissions : []).map(item =>
+        Object.assign({}, item, { _sourceLabel: sourceLabel })
+      );
+    }
+
+    async function syncFromRemote() {
+      const sources = [];
+      if (state.settings.apiUrl) sources.push({ url: state.settings.apiUrl, label: 'Index 1' });
+      if (state.settings.apiUrl2) sources.push({ url: state.settings.apiUrl2, label: 'Index 2' });
+
+      if (sources.length === 0) {
+        const local = safeStorageGet(STORAGE_KEY, []);
+        if (Array.isArray(local) && local.length > 0) {
+          state.submissions = local;
+        }
+        renderAll();
+        showToast('Refreshed from local browser storage', 'info');
+        return;
+      }
+
+      const results = await Promise.allSettled(
+        sources.map(src => fetchSheetSource(src.url, src.label))
+      );
+      const merged = [];
+      const errors = [];
+      results.forEach((r, idx) => {
+        if (r.status === 'fulfilled') {
+          merged.push(...r.value);
+        } else {
+          errors.push(`${sources[idx].label}: ${r.reason ? r.reason.message : 'Failed'}`);
+        }
+      });
+
+      if (errors.length < sources.length) {
+        merged.sort((a, b) => {
+          const ta = new Date(a.submittedAt || 0).getTime() || 0;
+          const tb = new Date(b.submittedAt || 0).getTime() || 0;
+          return tb - ta;
+        });
+        state.submissions = merged;
+        safeStorageSet(STORAGE_KEY, state.submissions);
+        renderAll();
+        if (errors.length === 0) {
+          showToast(`Synced ${merged.length} submissions from ${sources.length} Google Sheet(s)`, 'success');
+        } else {
+          showToast(`Synced ${merged.length} submissions (${errors.join('; ')})`, 'warning');
+        }
+      } else {
+        showToast('Sync failed: ' + errors.join('; '), 'error');
+      }
+    }
+
+    function getFilteredSubmissions() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const cat = document.getElementById('categoryFilter').value;
+      const status = document.getElementById('statusFilter').value;
+      const money = document.getElementById('moneyFilter').value;
+      const src = document.getElementById('sourceFilter').value;
+
+      return state.submissions.filter(item => {
+        if (cat !== 'all' && item.category !== cat) return false;
+        if (status !== 'all' && (item.status || 'New') !== status) return false;
+        if (money === 'yes' && item.moneyLostFlag !== 'Yes') return false;
+        if (money === 'no' && item.moneyLostFlag === 'Yes') return false;
+        if (src !== 'all' && (item._sourceLabel || 'Index 1') !== src) return false;
+
+        if (q) {
+          const hay = [
+            item.refNum, item.category, item.subcategory, item.companyName,
+            item.aboutFirstName, item.aboutLastName, item.aboutEmail, item.aboutPhone,
+            item.otherFirstName, item.otherLastName, item.comments, item.paymentType
+          ].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderKPIs() {
+      const total = state.submissions.length;
+      let totalMoney = 0;
+      let pending = 0;
+      const catCounts = {};
+
+      state.submissions.forEach(item => {
+        if (item.moneyLostFlag === 'Yes') {
+          totalMoney += parseAmount(item.amount);
+        }
+        const st = item.status || 'New';
+        if (st === 'New' || st === 'Under Review') pending++;
+        if (item.category) {
+          catCounts[item.category] = (catCounts[item.category] || 0) + 1;
+        }
+      });
+
+      let topCat = '—';
+      let topCount = 0;
+      Object.keys(catCounts).forEach(k => {
+        if (catCounts[k] > topCount) {
+          topCount = catCounts[k];
+          topCat = k;
+        }
+      });
+
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiMoney').textContent = formatCurrency(totalMoney);
+      document.getElementById('kpiPending').textContent = pending;
+      document.getElementById('kpiTopCat').textContent = topCat;
+      document.getElementById('kpiTopCatSub').textContent = topCount > 0 ? `${topCount} report(s)` : 'No data yet';
+
+      const hasDemo = state.submissions.some(s => s._isDemo);
+      document.getElementById('demoNotice').classList.toggle('hidden', !hasDemo);
+    }
+
+    function populateCategoryFilter() {
+      const select = document.getElementById('categoryFilter');
+      const current = select.value;
+      const cats = Array.from(new Set(state.submissions.map(s => s.category).filter(Boolean))).sort();
+      select.innerHTML = '<option value="all">All Categories</option>' +
+        cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      if (cats.includes(current)) select.value = current;
+    }
+
+    function renderTable() {
+      const filtered = getFilteredSubmissions();
+      const tbody = document.getElementById('submissionsTableBody');
+      const empty = document.getElementById('emptyState');
+
+      document.getElementById('resultCount').textContent = `Showing ${filtered.length} of ${state.submissions.length} report(s)`;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      tbody.innerHTML = filtered.map(item => {
+        const reporterName = [item.aboutFirstName, item.aboutLastName].filter(Boolean).join(' ') || 'Anonymous';
+        const scammer = item.companyName || [item.companyFirstName, item.companyLastName].filter(Boolean).join(' ') || 'Not specified';
+        const moneyStr = item.moneyLostFlag === 'Yes'
+          ? (parseAmount(item.amount) > 0 ? formatCurrency(item.amount) : 'Yes (Unspecified)')
+          : 'None';
+        const st = item.status || 'New';
+
+        return `
+          <tr class="hover:bg-slate-50/90 transition cursor-pointer" data-ref="${escapeHtml(item.refNum)}">
+            <td class="py-3.5 px-4 align-top">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-slate-900">#${escapeHtml(item.refNum || '—')}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">${escapeHtml(item._sourceLabel || 'Index 1')}</span>
+              </div>
+              <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(formatDate(item.submittedAt))}</div>
+            </td>
+            <td class="py-3.5 px-4 align-top max-w-[220px]">
+              <div class="font-semibold text-slate-800 truncate">${escapeHtml(item.category || '—')}</div>
+              <div class="text-xs text-slate-500 truncate">${escapeHtml(item.subcategory || '—')}</div>
+            </td>
+            <td class="py-3.5 px-4 align-top">
+              <div class="font-medium text-slate-900">${escapeHtml(reporterName)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(item.aboutEmail || item.aboutPhone || 'No contact')}</div>
+            </td>
+            <td class="py-3.5 px-4 align-top">
+              <div class="font-medium text-slate-800">${escapeHtml(scammer)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(item.contactMethod || '—')}</div>
+            </td>
+            <td class="py-3.5 px-4 align-top">
+              <div class="font-semibold ${item.moneyLostFlag === 'Yes' ? 'text-red-700' : 'text-slate-600'}">${escapeHtml(moneyStr)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(item.paymentType || '')}</div>
+            </td>
+            <td class="py-3.5 px-4 align-top">
+              <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${getStatusBadgeClass(st)}">${escapeHtml(st)}</span>
+            </td>
+            <td class="py-3.5 px-4 align-top text-right no-print">
+              <button type="button" class="view-detail-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-xs font-semibold text-slate-700 transition" data-ref="${escapeHtml(item.refNum)}">
+                View All
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('tr[data-ref]').forEach(row => {
+        row.addEventListener('click', () => openDetailModal(row.dataset.ref));
+      });
+    }
+
+    function renderAll() {
+      populateCategoryFilter();
+      renderKPIs();
+      renderTable();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function fieldItem(label, value) {
+      const display = (value !== undefined && value !== null && String(value).trim() !== '') ? String(value) : '—';
+      return `
+        <div class="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">${escapeHtml(label)}</div>
+          <div class="text-sm font-medium text-slate-800 mt-0.5 break-words">${escapeHtml(display)}</div>
+        </div>
+      `;
+    }
+
+    function maskValue(val) {
+      if (!val) return '—';
+      if (state.showSensitiveId) return val;
+      const s = String(val);
+      return s.length <= 4 ? '••••' : '••••-' + s.slice(-4);
+    }
+
+    function openDetailModal(refNum) {
+      const item = state.submissions.find(s => String(s.refNum) === String(refNum));
+      if (!item) return;
+      state.activeRef = item.refNum;
+      state.showSensitiveId = false;
+
+      document.getElementById('modalRefTitle').textContent = `Report #${item.refNum}`;
+      const st = item.status || 'New';
+      const badge = document.getElementById('modalStatusBadge');
+      badge.textContent = st;
+      badge.className = `px-2.5 py-0.5 rounded-full text-xs font-semibold ${getStatusBadgeClass(st)}`;
+      document.getElementById('modalSubtitle').textContent = `${item.category || 'Report'} • Submitted ${formatDate(item.submittedAt)}`;
+      document.getElementById('modalStatusSelect').value = st;
+
+      renderModalBody(item);
+      document.getElementById('detailModal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderModalBody(item) {
+      const idVal = item.aboutIdNumber ? maskValue(item.aboutIdNumber) : '—';
+      const body = document.getElementById('modalBody');
+      body.innerHTML = `
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
+            <i data-lucide="alert-circle" class="w-4 h-4"></i> 1. Incident &amp; Category Details
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            ${fieldItem('Category', item.category)}
+            ${fieldItem('Subcategory', item.subcategory)}
+            ${fieldItem('Filing For', item.filingFor)}
+            ${fieldItem('Source Link', item._sourceLabel || 'Index 1')}
+          </div>
+          <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-amber-800 mb-1">Comments / Narrative Description</div>
+            <p class="text-sm text-slate-800 whitespace-pre-wrap">${escapeHtml(item.comments || 'No description provided.')}</p>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
+            <i data-lucide="dollar-sign" class="w-4 h-4"></i> 2. Money &amp; Payment Details
+          </h3>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+            ${fieldItem('Money Lost?', item.moneyLostFlag)}
+            ${fieldItem('Amount', item.amount ? formatCurrency(item.amount) : '—')}
+            ${fieldItem('Payment Method', item.paymentType)}
+            ${fieldItem('Incident Date', item.incidentDate)}
+            ${fieldItem('Contact Method', item.contactMethod)}
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
+            <i data-lucide="building-2" class="w-4 h-4"></i> 3. Company / Scammer Information
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            ${fieldItem('Company / Entity Name', item.companyName)}
+            ${fieldItem('Rep First Name', item.companyFirstName)}
+            ${fieldItem('Rep Last Name', item.companyLastName)}
+            ${fieldItem('Has Contact Info?', item.hasContactInfo)}
+            ${fieldItem('Phone', item.companyPhone)}
+            ${fieldItem('Email', item.companyEmail)}
+            ${fieldItem('Website', item.companyWebsite)}
+            ${fieldItem('Address', [item.companyAddress, item.companyAddress2].filter(Boolean).join(', '))}
+            ${fieldItem('City / State / Zip', [item.companyCity, item.companyState, item.companyZip, item.companyCountry].filter(Boolean).join(', '))}
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
+              <i data-lucide="user" class="w-4 h-4"></i> 4. About You (Reporter Information)
+            </h3>
+            ${item.aboutIdNumber ? `
+              <button id="toggleSensitiveBtn" type="button" class="text-xs font-semibold text-blue-700 hover:underline">
+                ${state.showSensitiveId ? 'Hide ID Number' : 'Reveal ID Number'}
+              </button>` : ''}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            ${fieldItem('First Name', item.aboutFirstName)}
+            ${fieldItem('Last Name', item.aboutLastName)}
+            ${fieldItem('Email', item.aboutEmail)}
+            ${fieldItem('Phone', item.aboutPhone ? `${item.aboutPhone} (${item.aboutPhoneType || 'Phone'})` : '')}
+            ${fieldItem('Address', [item.aboutAddress1, item.aboutAddress2].filter(Boolean).join(', '))}
+            ${fieldItem('City / Region / Zip', [item.aboutCity, item.aboutRegion, item.aboutZip, item.aboutCountry].filter(Boolean).join(', '))}
+            ${fieldItem('Age Range', item.aboutAge)}
+            ${fieldItem('ID Type', item.aboutIdType)}
+            ${fieldItem('ID Number', idVal)}
+            ${fieldItem('Business Report?', item.aboutIsBusiness)}
+          </div>
+        </div>
+
+        ${item.filingFor === 'Someone else' || item.otherFirstName || item.otherLastName ? `
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
+            <i data-lucide="users" class="w-4 h-4"></i> 5. Report for Someone Else
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            ${fieldItem('First Name', item.otherFirstName)}
+            ${fieldItem('Last Name', item.otherLastName)}
+            ${fieldItem('Email', item.otherEmail)}
+            ${fieldItem('Phone', item.otherPhone)}
+            ${fieldItem('Address', [item.otherAddress, item.otherAddress2].filter(Boolean).join(', '))}
+            ${fieldItem('City / State / Zip', [item.otherCity, item.otherState, item.otherZip, item.otherCountry].filter(Boolean).join(', '))}
+            ${fieldItem('Age Range', item.otherAgeRange)}
+            ${fieldItem('Military Status', item.otherMilitaryStatus)}
+            ${fieldItem('Pay Grade / Branch', [item.otherPayGrade, item.otherBranch].filter(Boolean).join(' / '))}
+          </div>
+        </div>` : ''}
+
+        <div class="space-y-1.5">
+          <label for="adminNotesInput" class="block text-xs font-bold uppercase tracking-wider text-slate-600">Internal Admin Notes</label>
+          <textarea id="adminNotesInput" rows="2" placeholder="Add internal review notes, follow-up actions, or reference links..."
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">${escapeHtml(item.adminNotes || '')}</textarea>
+        </div>
+      `;
+
+      const toggleBtn = document.getElementById('toggleSensitiveBtn');
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', () => {
+          state.showSensitiveId = !state.showSensitiveId;
+          renderModalBody(item);
+          if (window.lucide) lucide.createIcons();
+        });
+      }
+    }
+
+    function exportCSV() {
+      const rows = getFilteredSubmissions();
+      if (rows.length === 0) {
+        showToast('No submissions to export', 'warning');
+        return;
+      }
+      const keys = Array.from(new Set(rows.flatMap(r => Object.keys(r).filter(k => k !== '_isDemo'))));
+      const csvLines = [keys.join(',')];
+      rows.forEach(r => {
+        const line = keys.map(k => {
+          const val = String(r[k] == null ? '' : r[k]).replace(/"/g, '""');
+          return `"${val}"`;
+        }).join(',');
+        csvLines.push(line);
+      });
+      downloadFile('reportfraud-submissions.csv', csvLines.join('\n'), 'text/csv;charset=utf-8;');
+      showToast(`Exported ${rows.length} record(s) to CSV`, 'success');
+    }
+
+    function exportJSON() {
+      const rows = getFilteredSubmissions();
+      if (rows.length === 0) {
+        showToast('No submissions to export', 'warning');
+        return;
+      }
+      downloadFile('reportfraud-submissions.json', JSON.stringify(rows, null, 2), 'application/json');
+      showToast(`Exported ${rows.length} record(s) to JSON`, 'success');
+    }
+
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function copyTextFallback(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast('Code.gs copied to clipboard', 'success');
+        }).catch(() => legacyCopy(text));
+      } else {
+        legacyCopy(text);
+      }
+    }
+
+    function legacyCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Code.gs copied to clipboard', 'success');
+      } catch (e) {
+        showToast('Could not copy automatically', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // Event Bindings
+    document.getElementById('loginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = document.getElementById('pinInput').value;
+      if (val === state.settings.pin) {
+        document.getElementById('loginError').classList.add('hidden');
+        document.getElementById('lockScreen').classList.add('hidden');
+        document.getElementById('pinInput').value = '';
+        try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (err) {}
+      } else {
+        document.getElementById('loginError').classList.remove('hidden');
+      }
+    });
+
+    document.getElementById('lockBtn').addEventListener('click', () => {
+      try { sessionStorage.removeItem(SESSION_KEY); } catch (err) {}
+      document.getElementById('lockScreen').classList.remove('hidden');
+    });
+
+    ['searchInput', 'categoryFilter', 'statusFilter', 'moneyFilter', 'sourceFilter'].forEach(id => {
+      document.getElementById(id).addEventListener('input', renderTable);
+      document.getElementById(id).addEventListener('change', renderTable);
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', syncFromRemote);
+    document.getElementById('exportCsvBtn').addEventListener('click', exportCSV);
+    document.getElementById('exportJsonBtn').addEventListener('click', exportJSON);
+
+    document.getElementById('importJsonInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const list = Array.isArray(parsed) ? parsed : [parsed];
+          const existingRefs = new Set(state.submissions.map(s => String(s.refNum)));
+          let added = 0;
+          list.forEach(item => {
+            if (item && typeof item === 'object') {
+              if (!item.refNum) item.refNum = String(Math.floor(100000 + Math.random() * 900000));
+              if (!existingRefs.has(String(item.refNum))) {
+                state.submissions.unshift(item);
+                added++;
+              }
+            }
+          });
+          safeStorageSet(STORAGE_KEY, state.submissions);
+          renderAll();
+          showToast(`Imported ${added} new submission(s)`, 'success');
+        } catch (err) {
+          showToast('Invalid JSON file', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('loadDemoBtn').addEventListener('click', () => {
+      const existing = new Set(state.submissions.map(s => String(s.refNum)));
+      let count = 0;
+      SAMPLE_SUBMISSIONS.forEach(s => {
+        if (!existing.has(String(s.refNum))) {
+          state.submissions.push(Object.assign({}, s));
+          count++;
+        }
+      });
+      safeStorageSet(STORAGE_KEY, state.submissions);
+      renderAll();
+      showToast(count > 0 ? `Loaded ${count} sample report(s)` : 'Sample reports already loaded', 'info');
+    });
+
+    document.getElementById('clearAllBtn').addEventListener('click', () => {
+      openConfirm('Clear All Submissions?', 'This removes all stored submissions from this browser.', () => {
+        state.submissions = [];
+        safeStorageSet(STORAGE_KEY, []);
+        renderAll();
+        showToast('All submissions cleared', 'info');
+      });
+    });
+
+    document.getElementById('closeDetailModalBtn').addEventListener('click', () => {
+      document.getElementById('detailModal').classList.add('hidden');
+    });
+
+    document.getElementById('modalSaveBtn').addEventListener('click', () => {
+      const item = state.submissions.find(s => String(s.refNum) === String(state.activeRef));
+      if (!item) return;
+      item.status = document.getElementById('modalStatusSelect').value;
+      const notesEl = document.getElementById('adminNotesInput');
+      if (notesEl) item.adminNotes = notesEl.value;
+      safeStorageSet(STORAGE_KEY, state.submissions);
+      renderAll();
+      document.getElementById('detailModal').classList.add('hidden');
+      showToast(`Updated Report #${item.refNum}`, 'success');
+    });
+
+    document.getElementById('modalDeleteBtn').addEventListener('click', () => {
+      const ref = state.activeRef;
+      openConfirm(`Delete Report #${ref}?`, 'This action cannot be undone.', () => {
+        state.submissions = state.submissions.filter(s => String(s.refNum) !== String(ref));
+        safeStorageSet(STORAGE_KEY, state.submissions);
+        document.getElementById('detailModal').classList.add('hidden');
+        renderAll();
+        showToast(`Deleted Report #${ref}`, 'info');
+      });
+    });
+
+    document.getElementById('modalPrintBtn').addEventListener('click', () => window.print());
+
+    document.getElementById('settingsBtn').addEventListener('click', () => {
+      document.getElementById('apiUrlInput').value = state.settings.apiUrl || '';
+      document.getElementById('apiUrl2Input').value = state.settings.apiUrl2 || '';
+      document.getElementById('apiTokenInput').value = state.settings.apiToken || '';
+      document.getElementById('newPinInput').value = '';
+      document.getElementById('settingsModal').classList.remove('hidden');
+    });
+
+    document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+      document.getElementById('settingsModal').classList.add('hidden');
+    });
+    document.getElementById('cancelSettingsBtn').addEventListener('click', () => {
+      document.getElementById('settingsModal').classList.add('hidden');
+    });
+
+    document.getElementById('settingsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.settings.apiUrl = document.getElementById('apiUrlInput').value.trim();
+      state.settings.apiUrl2 = document.getElementById('apiUrl2Input').value.trim();
+      state.settings.apiToken = document.getElementById('apiTokenInput').value.trim();
+      const newPin = document.getElementById('newPinInput').value.trim();
+      if (newPin) state.settings.pin = newPin;
+      safeStorageSet(SETTINGS_KEY, state.settings);
+      updateSyncBadge();
+      document.getElementById('settingsModal').classList.add('hidden');
+      showToast('Settings saved', 'success');
+      syncFromRemote();
+    });
+
+    document.getElementById('setupBtn').addEventListener('click', () => {
+      document.getElementById('setupModal').classList.remove('hidden');
+    });
+    document.getElementById('closeSetupBtn').addEventListener('click', () => {
+      document.getElementById('setupModal').classList.add('hidden');
+    });
+    document.getElementById('copyCodeBtn').addEventListener('click', () => {
+      copyTextFallback(APPS_SCRIPT_CODE);
+    });
+
+    document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirm);
+    document.getElementById('confirmOkBtn').addEventListener('click', () => {
+      const cb = state.confirmCallback;
+      closeConfirm();
+      if (typeof cb === 'function') cb();
+    });
+
+    loadInitialData();
+  </script>
+</body>
+</html>
