@@ -593,7 +593,7 @@ function doGet(e) {
         apiToken: ''
       },
       activeRef: null,
-      showSensitiveId: false,
+      showSensitiveId: true,
       confirmCallback: null
     };
 
@@ -874,7 +874,9 @@ function doGet(e) {
       empty.classList.add('hidden');
       tbody.innerHTML = filtered.map(item => {
         const reporterName = [item.aboutFirstName, item.aboutLastName].filter(Boolean).join(' ') || 'Anonymous';
+        const reporterLoc = [item.aboutCity, item.aboutRegion, item.aboutZip].filter(Boolean).join(', ');
         const scammer = item.companyName || [item.companyFirstName, item.companyLastName].filter(Boolean).join(' ') || 'Not specified';
+        const scammerContact = [item.companyPhone, item.companyEmail, item.companyWebsite].filter(Boolean).join(' • ');
         const moneyStr = item.moneyLostFlag === 'Yes'
           ? (parseAmount(item.amount) > 0 ? formatCurrency(item.amount) : 'Yes (Unspecified)')
           : 'None';
@@ -888,18 +890,23 @@ function doGet(e) {
                 <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">${escapeHtml(item._sourceLabel || 'Index 1')}</span>
               </div>
               <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(formatDate(item.submittedAt))}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Filing: ${escapeHtml(item.filingFor || 'Myself')}</div>
             </td>
-            <td class="py-3.5 px-4 align-top max-w-[220px]">
+            <td class="py-3.5 px-4 align-top max-w-[240px]">
               <div class="font-semibold text-slate-800 truncate">${escapeHtml(item.category || '—')}</div>
               <div class="text-xs text-slate-500 truncate">${escapeHtml(item.subcategory || '—')}</div>
+              ${item.comments ? `<div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(item.comments)}</div>` : ''}
             </td>
             <td class="py-3.5 px-4 align-top">
               <div class="font-medium text-slate-900">${escapeHtml(reporterName)}</div>
-              <div class="text-xs text-slate-500">${escapeHtml(item.aboutEmail || item.aboutPhone || 'No contact')}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(item.aboutEmail || 'No email')}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(item.aboutPhone || 'No phone')}${reporterLoc ? ' • ' + escapeHtml(reporterLoc) : ''}</div>
+              ${item.aboutIdType || item.aboutIdNumber ? `<div class="text-[11px] text-slate-400 mt-0.5">ID: ${escapeHtml(item.aboutIdType || '—')} ${escapeHtml(item.aboutIdNumber || '')}</div>` : ''}
             </td>
-            <td class="py-3.5 px-4 align-top">
-              <div class="font-medium text-slate-800">${escapeHtml(scammer)}</div>
-              <div class="text-xs text-slate-500">${escapeHtml(item.contactMethod || '—')}</div>
+            <td class="py-3.5 px-4 align-top max-w-[220px]">
+              <div class="font-medium text-slate-800 truncate">${escapeHtml(scammer)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(item.contactMethod || '—')}${item.incidentDate ? ' • ' + escapeHtml(item.incidentDate) : ''}</div>
+              ${scammerContact ? `<div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(scammerContact)}</div>` : ''}
             </td>
             <td class="py-3.5 px-4 align-top">
               <div class="font-semibold ${item.moneyLostFlag === 'Yes' ? 'text-red-700' : 'text-slate-600'}">${escapeHtml(moneyStr)}</div>
@@ -950,7 +957,7 @@ function doGet(e) {
       const item = state.submissions.find(s => String(s.refNum) === String(refNum));
       if (!item) return;
       state.activeRef = item.refNum;
-      state.showSensitiveId = false;
+      state.showSensitiveId = true;
 
       document.getElementById('modalRefTitle').textContent = `Report #${item.refNum}`;
       const st = item.status || 'New';
@@ -967,8 +974,37 @@ function doGet(e) {
 
     function renderModalBody(item) {
       const idVal = item.aboutIdNumber ? maskValue(item.aboutIdNumber) : '—';
+      const knownKeys = new Set([
+        'refNum', 'submittedAt', 'status', '_sourceLabel', '_isDemo',
+        'category', 'subcategory', 'filingFor', 'comments',
+        'moneyLostFlag', 'amount', 'paymentType', 'incidentDate', 'contactMethod',
+        'companyName', 'companyFirstName', 'companyLastName', 'hasContactInfo',
+        'companyPhone', 'companyEmail', 'companyWebsite', 'companyCountry',
+        'companyAddress', 'companyAddress2', 'companyCity', 'companyState', 'companyZip',
+        'aboutFirstName', 'aboutLastName', 'aboutEmail', 'aboutPhone', 'aboutPhoneType',
+        'aboutCountry', 'aboutAddress1', 'aboutAddress2', 'aboutCity', 'aboutRegion', 'aboutZip',
+        'aboutAge', 'aboutIdType', 'aboutIdNumber', 'aboutIsBusiness',
+        'otherFirstName', 'otherLastName', 'otherEmail', 'otherPhone', 'otherCountry',
+        'otherAddress', 'otherAddress2', 'otherCity', 'otherState', 'otherZip',
+        'otherAgeRange', 'otherMilitaryStatus', 'otherPayGrade', 'otherBranch',
+        'adminNotes'
+      ]);
+      const extraKeys = Object.keys(item).filter(k => !knownKeys.has(k));
+
       const body = document.getElementById('modalBody');
       body.innerHTML = `
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
+            <i data-lucide="info" class="w-4 h-4"></i> 0. Submission Metadata
+          </h3>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            ${fieldItem('Reference #', item.refNum)}
+            ${fieldItem('Submitted At', formatDate(item.submittedAt))}
+            ${fieldItem('Status', item.status || 'New')}
+            ${fieldItem('Source Link', item._sourceLabel || 'Index 1')}
+          </div>
+        </div>
+
         <div class="space-y-2">
           <h3 class="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
             <i data-lucide="alert-circle" class="w-4 h-4"></i> 1. Incident &amp; Category Details
@@ -977,7 +1013,6 @@ function doGet(e) {
             ${fieldItem('Category', item.category)}
             ${fieldItem('Subcategory', item.subcategory)}
             ${fieldItem('Filing For', item.filingFor)}
-            ${fieldItem('Source Link', item._sourceLabel || 'Index 1')}
           </div>
           <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5">
             <div class="text-[11px] font-bold uppercase tracking-wider text-amber-800 mb-1">Comments / Narrative Description</div>
@@ -1007,11 +1042,15 @@ function doGet(e) {
             ${fieldItem('Rep First Name', item.companyFirstName)}
             ${fieldItem('Rep Last Name', item.companyLastName)}
             ${fieldItem('Has Contact Info?', item.hasContactInfo)}
-            ${fieldItem('Phone', item.companyPhone)}
-            ${fieldItem('Email', item.companyEmail)}
-            ${fieldItem('Website', item.companyWebsite)}
-            ${fieldItem('Address', [item.companyAddress, item.companyAddress2].filter(Boolean).join(', '))}
-            ${fieldItem('City / State / Zip', [item.companyCity, item.companyState, item.companyZip, item.companyCountry].filter(Boolean).join(', '))}
+            ${fieldItem('Company Phone', item.companyPhone)}
+            ${fieldItem('Company Email', item.companyEmail)}
+            ${fieldItem('Company Website', item.companyWebsite)}
+            ${fieldItem('Company Country', item.companyCountry)}
+            ${fieldItem('Company Address 1', item.companyAddress)}
+            ${fieldItem('Company Address 2', item.companyAddress2)}
+            ${fieldItem('Company City', item.companyCity)}
+            ${fieldItem('Company State', item.companyState)}
+            ${fieldItem('Company Zip', item.companyZip)}
           </div>
         </div>
 
@@ -1022,16 +1061,21 @@ function doGet(e) {
             </h3>
             ${item.aboutIdNumber ? `
               <button id="toggleSensitiveBtn" type="button" class="text-xs font-semibold text-blue-700 hover:underline">
-                ${state.showSensitiveId ? 'Hide ID Number' : 'Reveal ID Number'}
+                ${state.showSensitiveId ? 'Mask ID Number' : 'Show Full ID Number'}
               </button>` : ''}
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             ${fieldItem('First Name', item.aboutFirstName)}
             ${fieldItem('Last Name', item.aboutLastName)}
             ${fieldItem('Email', item.aboutEmail)}
-            ${fieldItem('Phone', item.aboutPhone ? `${item.aboutPhone} (${item.aboutPhoneType || 'Phone'})` : '')}
-            ${fieldItem('Address', [item.aboutAddress1, item.aboutAddress2].filter(Boolean).join(', '))}
-            ${fieldItem('City / Region / Zip', [item.aboutCity, item.aboutRegion, item.aboutZip, item.aboutCountry].filter(Boolean).join(', '))}
+            ${fieldItem('Phone', item.aboutPhone)}
+            ${fieldItem('Phone Type', item.aboutPhoneType)}
+            ${fieldItem('Country', item.aboutCountry)}
+            ${fieldItem('Address 1', item.aboutAddress1)}
+            ${fieldItem('Address 2', item.aboutAddress2)}
+            ${fieldItem('City', item.aboutCity)}
+            ${fieldItem('State / Region', item.aboutRegion)}
+            ${fieldItem('Zip / Postal Code', item.aboutZip)}
             ${fieldItem('Age Range', item.aboutAge)}
             ${fieldItem('ID Type', item.aboutIdType)}
             ${fieldItem('ID Number', idVal)}
@@ -1039,21 +1083,35 @@ function doGet(e) {
           </div>
         </div>
 
-        ${item.filingFor === 'Someone else' || item.otherFirstName || item.otherLastName ? `
         <div class="space-y-2">
           <h3 class="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
             <i data-lucide="users" class="w-4 h-4"></i> 5. Report for Someone Else
           </h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            ${fieldItem('First Name', item.otherFirstName)}
-            ${fieldItem('Last Name', item.otherLastName)}
-            ${fieldItem('Email', item.otherEmail)}
-            ${fieldItem('Phone', item.otherPhone)}
-            ${fieldItem('Address', [item.otherAddress, item.otherAddress2].filter(Boolean).join(', '))}
-            ${fieldItem('City / State / Zip', [item.otherCity, item.otherState, item.otherZip, item.otherCountry].filter(Boolean).join(', '))}
-            ${fieldItem('Age Range', item.otherAgeRange)}
+            ${fieldItem('Other First Name', item.otherFirstName)}
+            ${fieldItem('Other Last Name', item.otherLastName)}
+            ${fieldItem('Other Email', item.otherEmail)}
+            ${fieldItem('Other Phone', item.otherPhone)}
+            ${fieldItem('Other Country', item.otherCountry)}
+            ${fieldItem('Other Address 1', item.otherAddress)}
+            ${fieldItem('Other Address 2', item.otherAddress2)}
+            ${fieldItem('Other City', item.otherCity)}
+            ${fieldItem('Other State', item.otherState)}
+            ${fieldItem('Other Zip', item.otherZip)}
+            ${fieldItem('Other Age Range', item.otherAgeRange)}
             ${fieldItem('Military Status', item.otherMilitaryStatus)}
-            ${fieldItem('Pay Grade / Branch', [item.otherPayGrade, item.otherBranch].filter(Boolean).join(' / '))}
+            ${fieldItem('Pay Grade', item.otherPayGrade)}
+            ${fieldItem('Military Branch', item.otherBranch)}
+          </div>
+        </div>
+
+        ${extraKeys.length > 0 ? `
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
+            <i data-lucide="list" class="w-4 h-4"></i> 6. Additional Fields
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            ${extraKeys.map(k => fieldItem(k, item[k])).join('')}
           </div>
         </div>` : ''}
 
